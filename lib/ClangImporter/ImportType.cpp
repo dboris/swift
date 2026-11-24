@@ -1155,6 +1155,15 @@ namespace {
       }
       switch (Impl.getEnumKind(clangDecl)) {
       case EnumKind::Constants: {
+        // WinCatalyst macOS identity: an enumerator MSVC wrapped negative
+        // (`1u << 31`) is 32 positive bits to Apple's clang -- not an Int, but
+        // the enum's 'unsigned int'.
+        if (Impl.isWinCatalystUnsignedCEnum(clangDecl) &&
+            llvm::any_of(clangDecl->enumerators(), [](auto *ecd) {
+              return ecd->getInitVal().isNegative();
+            }))
+          return Visit(Impl.getImportedEnumIntegerType(clangDecl));
+
         // Map anonymous enums with no fixed underlying type to Int /if/
         // they fit in an Int32. If not, this mapping isn't guaranteed to be
         // consistent for all platforms we care about.
@@ -1164,7 +1173,7 @@ namespace {
           return Impl.getNamedSwiftType(Impl.getStdlibModule(), "Int");
 
         // Import the underlying integer type.
-        return Visit(clangDecl->getIntegerType());
+        return Visit(Impl.getImportedEnumIntegerType(clangDecl));
       }
       case EnumKind::NonFrozenEnum:
       case EnumKind::FrozenEnum:
@@ -1479,6 +1488,85 @@ bool ClangImporter::Implementation::isWinCatalystCLongTypedef(
   if (file.contains("Windows Kits"))
     return false;
   return true;
+}
+
+bool ClangImporter::Implementation::isWinCatalystUnsignedCEnum(
+    const clang::EnumDecl *decl) {
+  if (!decl || !SwiftContext.LangOpts.WinCatalystIdentityMacOS)
+    return false;
+  auto &clangCtx = getClangASTContext();
+  if (!clangCtx.getTargetInfo().getTriple().isWindowsMSVCEnvironment())
+    return false;
+  decl = decl->getDefinition();
+  if (!decl)
+    return false;
+  auto known = WinCatalystUnsignedCEnums.find(decl);
+  if (known != WinCatalystUnsignedCEnums.end())
+    return known->second;
+
+  auto decide = [&]() -> bool {
+    // A fixed type (`: unsigned`, NS_ENUM, CF_ENUM, C++ `enum class`) is the
+    // same on both platforms; MSVC's own choice is always exactly 'int'.
+    if (decl->isFixed() || decl->hasAttr<clang::PackedAttr>())
+      return false;
+    if (!clangCtx.hasSameType(decl->getIntegerType(), clangCtx.IntTy))
+      return false;
+    // The Windows SDK's enums are typed by the MSVC contract.
+    if (auto *owner = decl->getOwningModule())
+      if (owner->getTopLevelModuleName() == "WinSDK")
+        return false;
+    auto &SM = clangCtx.getSourceManager();
+    if (SM.getFilename(SM.getFileLoc(decl->getLocation()))
+            .contains("Windows Kits"))
+      return false;
+    // Darwin's choice: 'unsigned int' iff no enumerator is negative. MSVC
+    // wraps an unsigned value past INT_MAX to a negative 'int' (`1u << 31`,
+    // 0x80000000); the value Apple's clang keeps is recovered from the
+    // enumerator's own expression, and an implicit successor (no expression)
+    // continues from it.
+    bool previousWasUnsigned = false;
+    for (auto *ecd : decl->enumerators()) {
+      if (!ecd->getInitVal().isNegative()) {
+        previousWasUnsigned = false;
+        continue;
+      }
+      const clang::Expr *init = ecd->getInitExpr();
+      if (!init) {
+        if (!previousWasUnsigned)
+          return false;
+        continue;
+      }
+      init = init->IgnoreImpCasts();
+      if (init->isValueDependent() ||
+          !init->getType()->isUnsignedIntegerOrEnumerationType())
+        return false;
+      clang::Expr::EvalResult result;
+      if (!init->EvaluateAsInt(result, clangCtx) ||
+          result.Val.getInt().getActiveBits() > 32)
+        return false;
+      previousWasUnsigned = true;
+    }
+    return true;
+  };
+  bool answer = decide();
+  WinCatalystUnsignedCEnums[decl] = answer;
+  return answer;
+}
+
+clang::QualType ClangImporter::Implementation::getImportedEnumIntegerType(
+    const clang::EnumDecl *decl) {
+  if (isWinCatalystUnsignedCEnum(decl))
+    return getClangASTContext().UnsignedIntTy;
+  return decl->getIntegerType();
+}
+
+llvm::APSInt ClangImporter::Implementation::getImportedEnumConstantValue(
+    const clang::EnumConstantDecl *ecd) {
+  llvm::APSInt value = ecd->getInitVal();
+  auto *clangEnum = dyn_cast<clang::EnumDecl>(ecd->getDeclContext());
+  if (clangEnum && isWinCatalystUnsignedCEnum(clangEnum))
+    value.setIsUnsigned(true);
+  return value;
 }
 
 static bool canBridgeTypes(ImportTypeKind importKind) {

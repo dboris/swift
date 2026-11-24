@@ -1736,7 +1736,7 @@ namespace {
       case EnumKind::Unknown: {
         // Compute the underlying type of the enumeration.
         auto underlyingType = Impl.importTypeIgnoreIUO(
-            decl->getIntegerType(), ImportTypeKind::Enum, addDiag,
+            Impl.getImportedEnumIntegerType(decl), ImportTypeKind::Enum, addDiag,
             isInSystemModule(dc), Bridgeability::None, ImportTypeAttrs());
         if (!underlyingType)
           return nullptr;
@@ -1772,7 +1772,7 @@ namespace {
 
         // Compute the underlying type.
         auto underlyingType = Impl.importTypeIgnoreIUO(
-            decl->getIntegerType(), ImportTypeKind::Enum, addDiag,
+            Impl.getImportedEnumIntegerType(decl), ImportTypeKind::Enum, addDiag,
             isInSystemModule(dc), Bridgeability::None, ImportTypeAttrs());
         if (!underlyingType)
           return nullptr;
@@ -3595,7 +3595,8 @@ namespace {
         // Create the global constant.
         bool isStatic = dc->isTypeContext();
         auto result = synthesizer.createConstant(
-            name, dc, type, clang::APValue(decl->getInitVal()),
+            name, dc, type,
+            clang::APValue(Impl.getImportedEnumConstantValue(decl)),
             enumKind == EnumKind::Unknown ? ConstantConvertKind::Construction
                                           : ConstantConvertKind::None,
             isStatic, decl,
@@ -7172,10 +7173,9 @@ Decl *SwiftDeclConverter::importEnumCase(const clang::EnumConstantDecl *decl,
 
   // Use the constant's underlying value as its raw value in Swift.
   bool negative = false;
-  llvm::APSInt rawValue = decl->getInitVal();
+  llvm::APSInt rawValue = Impl.getImportedEnumConstantValue(decl);
 
-  if (clangEnum->getIntegerType()->isSignedIntegerOrEnumerationType() &&
-      rawValue.slt(0)) {
+  if (rawValue.isSigned() && rawValue.slt(0)) {
     rawValue = -rawValue;
     negative = true;
   }
@@ -7214,7 +7214,8 @@ SwiftDeclConverter::importOptionConstant(const clang::EnumConstantDecl *decl,
     convertKind = ConstantConvertKind::ConstructionWithUnwrap;
   Decl *CD = synthesizer.createConstant(
       name, theStruct, theStruct->getDeclaredInterfaceType(),
-      clang::APValue(decl->getInitVal()), convertKind, /*isStatic*/ true, decl,
+      clang::APValue(Impl.getImportedEnumConstantValue(decl)), convertKind,
+      /*isStatic*/ true, decl,
       importer::convertClangAccess(clangEnum->getAccess()));
   Impl.importAttributes(decl, CD);
 
@@ -7300,7 +7301,7 @@ SwiftDeclConverter::importAsOptionSetType(DeclContext *dc, Identifier name,
 
   // Compute the underlying type.
   auto underlyingType = Impl.importTypeIgnoreIUO(
-      decl->getIntegerType(), ImportTypeKind::Enum,
+      Impl.getImportedEnumIntegerType(decl), ImportTypeKind::Enum,
       ImportDiagnosticAdder(Impl, decl, decl->getLocation()),
       isInSystemModule(dc), Bridgeability::None, ImportTypeAttrs());
   if (!underlyingType)

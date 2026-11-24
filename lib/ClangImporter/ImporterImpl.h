@@ -1683,6 +1683,25 @@ public:
   /// 32 bits BY CONTRACT rather than "whatever C long is".
   bool isWinCatalystCLongTypedef(const clang::TypedefNameDecl *decl);
 
+  /// WinCatalyst macOS identity: does \p decl, a C enum with no fixed type,
+  /// import with Apple's 'unsigned int' instead of MSVC's 'int'? The MSVC ABI
+  /// gives every unfixed enum 'int'; Darwin's clang gives 'unsigned int' when no
+  /// enumerator is negative. Same width, only the sign differs -- so Mac-written
+  /// `opts.flags = GIT_X.rawValue` into an 'unsigned' field compiles. An
+  /// enumerator MSVC wrapped negative from an UNSIGNED expression (`1u << 31`)
+  /// counts as the positive value Apple's clang keeps. False off the identity,
+  /// on a non-MSVC target, for a packed enum and for the Windows SDK's enums.
+  bool isWinCatalystUnsignedCEnum(const clang::EnumDecl *decl);
+  llvm::DenseMap<const clang::EnumDecl *, bool> WinCatalystUnsignedCEnums;
+
+  /// The integer type an enum's Swift raw type is imported from: Apple's
+  /// 'unsigned int' under isWinCatalystUnsignedCEnum, else the decl's own.
+  clang::QualType getImportedEnumIntegerType(const clang::EnumDecl *decl);
+
+  /// An enumerator's value as the imported raw type sees it (the same bits,
+  /// read as unsigned under isWinCatalystUnsignedCEnum).
+  llvm::APSInt getImportedEnumConstantValue(const clang::EnumConstantDecl *ecd);
+
   /// Look up a name, accepting only typedef results.
   const clang::TypedefNameDecl *lookupTypedef(clang::DeclarationName);
 
