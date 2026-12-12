@@ -958,6 +958,12 @@ def wincatalyst_identity_platform : Separate<["-"], "wincatalyst-identity-platfo
            "against -wincatalyst-deployment-version read as a macOS version). "
            "Implies -wincatalyst-identity">;
 
+def wincatalyst_target_environment : Flag<["-"], "wincatalyst-target-environment">,
+  HelpText<"WinCatalyst: make targetEnvironment(wincatalyst) true WITHOUT the "
+           "identity's platform override (os() stays the triple's). Every "
+           "WinCatalyst Swift SDK toolset passes it, so one condition answers "
+           "\"is this WinCatalyst\" in every build">;
+
 def wincatalyst_deployment_version : Separate<["-"], "wincatalyst-deployment-version">,
   HelpText<"WinCatalyst: the iOS deployment-target version #available/#unavailable "
            "fold against under -wincatalyst-identity (default 17.0)">;

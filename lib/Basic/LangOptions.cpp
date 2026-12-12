@@ -131,7 +131,9 @@ static const SupportedConditionalValue SupportedConditionalCompilationTargetEnvi
   "macCatalyst", // A synonym for "macabi" when compiling for iOS
   "wincatalyst", // WinCatalyst identity escape hatch (the macCatalyst precedent):
                  // added under -wincatalyst-identity so an iOS-shaped source can
-                 // opt back into WinCatalyst-only code paths.
+                 // opt back into WinCatalyst-only code paths, and alone under
+                 // -wincatalyst-target-environment, which every WinCatalyst
+                 // toolset passes (true in every WinCatalyst build).
 };
 
 static const SupportedConditionalValue SupportedConditionalCompilationPtrAuthSchemes[] = {

@@ -1705,6 +1705,13 @@ static bool ParseLangArgs(LangOptions &Opts, ArgList &Args,
   }
   if (Opts.WinCatalystIdentity)
     Opts.applyWinCatalystIdentityOverride();
+  // targetEnvironment(wincatalyst) alone (win-catalyst porting handoff §6,
+  // 2026-12-12): every WinCatalyst toolset passes it, so the condition holds in
+  // the default build too, not only under an identity. Additive: os() and any
+  // triple-derived environment stay. The identity already added the value.
+  else if (Args.hasArg(OPT_wincatalyst_target_environment))
+    Opts.addPlatformConditionValue(PlatformConditionKind::TargetEnvironment,
+                                   "wincatalyst");
 
   SmallVector<StringRef, 3> TargetComponents;
   TargetArg.split(TargetComponents, "-");
