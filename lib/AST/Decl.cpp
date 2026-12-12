@@ -42,6 +42,7 @@
 #include "swift/AST/MacroDiscriminatorContext.h"
 #include "swift/AST/Module.h"
 #include "swift/AST/NameLookup.h"
+#include "swift/AST/ObjCProtocolClass.h"
 #include "swift/AST/NameLookupRequests.h"
 #include "swift/AST/ParameterList.h"
 #include "swift/AST/ParseRequests.h"
@@ -6928,6 +6929,30 @@ ClassDecl::ClassDecl(SourceLoc ClassLoc, Identifier Name, SourceLoc NameLoc,
   Bits.ClassDecl.ComputedHasMissingVTableEntries = 0;
   Bits.ClassDecl.IsIncompatibleWithWeakReferences = 0;
   Bits.ClassDecl.IsActor = isActor;
+}
+
+bool swift::isObjCProtocolClass(const ClassDecl *classDecl) {
+  if (!classDecl)
+    return false;
+  ASTContext &ctx = classDecl->getASTContext();
+  if (classDecl->getName() != ctx.Id_Protocol)
+    return false;
+  if (classDecl->getModuleContext()->getName() == ctx.Id_ObjectiveC)
+    return true;
+  // Harmony (win-catalyst porting handoff 2026-12-11 §4): the ClangImporter
+  // makes `Protocol` a fake foreign class in NSOBJECT's module -- ObjectiveC on
+  // Apple, Foundation under WinObjC, where the conversion from an @objc
+  // protocol's metatype was therefore never offered ("cannot convert value of
+  // type '(any Greeter).Type' to expected argument type 'Protocol'"). Recognise
+  // that class by what the importer made it: RuntimeOnly, from clang's
+  // Objective-C interface named Protocol. Moving it into the clang ObjectiveC
+  // module instead depended on that module being loaded when Protocol was
+  // first imported, and a second build of the same package lost it.
+  if (classDecl->getForeignClassKind() != ClassDecl::ForeignKind::RuntimeOnly)
+    return false;
+  auto *iface =
+      dyn_cast_or_null<clang::ObjCInterfaceDecl>(classDecl->getClangDecl());
+  return iface && iface->getName() == "Protocol";
 }
 
 bool ClassDecl::hasResilientMetadata() const {

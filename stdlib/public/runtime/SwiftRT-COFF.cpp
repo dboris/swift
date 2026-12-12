@@ -111,6 +111,16 @@ DECLARE_OBJC_SECTION(objc_catlist)
 // storyboard/xib naming a Swift class decoded that object as nil.  Registered
 // in the XCT pass below, NOT at XCIS -- see the note there.
 DECLARE_OBJC_SECTION(objc_stublist)
+// HARMONY (porting handoff §4, 2026-12-12): the PROTOCOL sections.  Each
+// entry points at swiftc's objc4 protocol_t RECORD.  .objc_protorefs holds
+// the slots IRGen loads for a protocol OBJECT (`P.self as Protocol`); objc4
+// rewrites them to the canonical protocol at image load (remapProtocolRef),
+// and until this pass nothing here did, so the record itself reached
+// objc_retain and faulted on its NULL isa.  .objc_protolist lists every
+// protocol the image defines or adopts, registered as objc4 registers an
+// image's whole list.  Both go to objc_load_swift_image_protocols_np.
+DECLARE_OBJC_SECTION(objc_protolist)
+DECLARE_OBJC_SECTION(objc_protorefs)
 // HARMONY (W3B): the SELF-DESCRIBING class anchors IRGen defines for
 // clang-imported external ObjC classes (GenDecl.cpp
 // getAddrOfHarmonyPEObjCClassAnchor): each is a one-word constant whose
@@ -434,6 +444,25 @@ static void swift_image_constructor() {
       loadImage(reinterpret_cast<const char **>(&__start_objc_selrefs + 1),
                 reinterpret_cast<const char **>(&__stop_objc_selrefs),
                 classlistBegin, classlistEnd);
+    }
+    // The protocols (see their section declarations): canonicalize the
+    // protorefs slots before any of this image's code can load one.  Here and
+    // not in the XCT pass: a protocol needs no class, and the classlist
+    // registration above already canonicalizes its classes' protocols.  A
+    // protocol a statically-linked ObjC image registers later (.CRT$XCLz)
+    // unifies with the one made here (libobjc2 protocol.c, unique_protocol).
+    // A separate probed entry point, like the categories and stubs ones: an
+    // older objc.dll leaves the slots on the records instead of mis-passing
+    // arguments.
+    using objc_load_swift_protocols_fn = void (*)(void **, void **, void **,
+                                                  void **);
+    if (auto loadProtocols = reinterpret_cast<objc_load_swift_protocols_fn>(
+            reinterpret_cast<void *>(GetProcAddress(
+                objcModule, "objc_load_swift_image_protocols_np")))) {
+      loadProtocols(reinterpret_cast<void **>(&__start_objc_protolist + 1),
+                    reinterpret_cast<void **>(&__stop_objc_protolist),
+                    reinterpret_cast<void **>(&__start_objc_protorefs + 1),
+                    reinterpret_cast<void **>(&__stop_objc_protorefs));
     }
     // W4.4 -> fluentui slice-7: this image's Swift-emitted categories
     // (.objc_catlist) are canonicalized + registered in the .CRT$XCT pass

@@ -23,6 +23,7 @@
 #include "swift/AST/ASTPrinter.h"
 #include "swift/AST/ConformanceLookup.h"
 #include "swift/AST/Decl.h"
+#include "swift/AST/ObjCProtocolClass.h"
 #include "swift/AST/ExistentialLayout.h"
 #include "swift/AST/GenericEnvironment.h"
 #include "swift/AST/GenericSignature.h"
@@ -8185,13 +8186,9 @@ ConstraintSystem::matchTypes(Type type1, Type type2, ConstraintKind kind,
         }
         // Single @objc protocol value metatypes can be converted to the ObjC
         // Protocol class type.
+        // Harmony: not only ObjectiveC.Protocol (ObjCProtocolClass.h).
         auto isProtocolClassType = [&](Type t) -> bool {
-          if (auto classDecl = t->getClassOrBoundGenericClass())
-            if (classDecl->getName() == getASTContext().Id_Protocol
-                && classDecl->getModuleContext()->getName()
-                    == getASTContext().Id_ObjectiveC)
-              return true;
-          return false;
+          return isObjCProtocolClass(t->getClassOrBoundGenericClass());
         };
 
         auto constraintType = meta1->getInstanceType();

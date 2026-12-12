@@ -21,6 +21,7 @@
 #include "swift/AST/ExistentialLayout.h"
 #include "swift/AST/GenericEnvironment.h"
 #include "swift/AST/Module.h"
+#include "swift/AST/ObjCProtocolClass.h"
 #include "swift/AST/ParameterList.h"
 #include "swift/AST/ProtocolConformance.h"
 #include "swift/AST/SemanticAttrs.h"
@@ -6179,9 +6180,8 @@ public:
     require(classTy.isObject(), "objc_protocol must produce a value");
     auto classDecl = classTy.getClassOrBoundGenericClass();
     require(classDecl, "objc_protocol must produce a class instance");
-    require(classDecl->getName() == F.getASTContext().Id_Protocol,
-            "objc_protocol must produce an instance of ObjectiveC.Protocol class");
-    require(classDecl->getModuleContext()->getName() == F.getASTContext().Id_ObjectiveC,
+    // Harmony: not only ObjectiveC.Protocol (ObjCProtocolClass.h).
+    require(isObjCProtocolClass(classDecl),
             "objc_protocol must produce an instance of ObjectiveC.Protocol class");
   }
   

@@ -101,6 +101,7 @@
 #include "swift/AST/ASTMangler.h"
 #include "swift/AST/ConformanceLookup.h"
 #include "swift/AST/Decl.h"
+#include "swift/AST/ObjCProtocolClass.h"
 #include "swift/AST/DiagnosticsSIL.h"
 #include "swift/AST/ExistentialLayout.h"
 #include "swift/AST/GenericEnvironment.h"
@@ -455,14 +456,9 @@ RValue Transform::transform(RValue &&input,
 
 // Single @objc protocol value metatypes can be converted to the ObjC
 // Protocol class type.
+// Harmony: not only ObjectiveC.Protocol (ObjCProtocolClass.h).
 static bool isProtocolClass(Type t) {
-  auto classDecl = t->getClassOrBoundGenericClass();
-  if (!classDecl)
-    return false;
-
-  ASTContext &ctx = classDecl->getASTContext();
-  return (classDecl->getName() == ctx.Id_Protocol &&
-          classDecl->getModuleContext()->getName() == ctx.Id_ObjectiveC);
+  return isObjCProtocolClass(t->getClassOrBoundGenericClass());
 }
 
 static ManagedValue emitManagedLoad(SILGenFunction &SGF, SILLocation loc,

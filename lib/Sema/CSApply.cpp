@@ -28,6 +28,7 @@
 #include "swift/AST/ASTVisitor.h"
 #include "swift/AST/ASTWalker.h"
 #include "swift/AST/ClangModuleLoader.h"
+#include "swift/AST/ObjCProtocolClass.h"
 #include "swift/AST/ConcreteDeclRef.h"
 #include "swift/AST/ConformanceLookup.h"
 #include "swift/AST/Effects.h"
@@ -7887,9 +7888,8 @@ Expr *ExprRewriter::coerceToType(Expr *expr, Type toType,
     }
     
     if (auto toClass = toType->getClassOrBoundGenericClass()) {
-      if (toClass->getName() == ctx.Id_Protocol
-          && toClass->getModuleContext()->getName()
-              == ctx.Id_ObjectiveC) {
+      // Harmony: not only ObjectiveC.Protocol (ObjCProtocolClass.h).
+      if (isObjCProtocolClass(toClass)) {
         assert(ctx.LangOpts.EnableObjCInterop
                && "metatype-to-object conversion requires objc interop");
         assert(fromMeta->is<MetatypeType>()

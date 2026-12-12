@@ -106,6 +106,16 @@ DECLARE_BOUNDS(objc_catlist)
 // every storyboard/xib naming a Swift class decoded that object as nil.
 DECLARE_EMPTY_METADATA_SECTION(objc_stublist, "awR")
 DECLARE_BOUNDS(objc_stublist)
+// The PROTOCOL sections (porting handoff §4, 2026-12-12): pointers to swiftc's
+// objc4 protocol_t records.  objc_protorefs holds the slots IRGen loads for a
+// protocol OBJECT (`P.self as Protocol`), which objc4 rewrites to the canonical
+// protocol at image load; left on the record, the first objc_retain faults on
+// its NULL isa.  objc_protolist lists every protocol the image defines or
+// adopts.  swiftc emits both as weak llvm.used globals (write+alloc+retain).
+DECLARE_EMPTY_METADATA_SECTION(objc_protolist, "awR")
+DECLARE_BOUNDS(objc_protolist)
+DECLARE_EMPTY_METADATA_SECTION(objc_protorefs, "awR")
+DECLARE_BOUNDS(objc_protorefs)
 
 void objc_load_swift_image_np(const char **selrefs_begin,
                               const char **selrefs_end,
@@ -116,6 +126,11 @@ void objc_load_swift_image_categories_np(void **catlist_begin,
     __attribute__((__weak__));
 void objc_load_swift_image_stubs_np(void **stublist_begin,
                                     void **stublist_end)
+    __attribute__((__weak__));
+void objc_load_swift_image_protocols_np(void **protolist_begin,
+                                        void **protolist_end,
+                                        void **protorefs_begin,
+                                        void **protorefs_end)
     __attribute__((__weak__));
 }
 #endif
@@ -184,6 +199,16 @@ static void swift_image_constructor() {
             const_cast<char *>(&__stop_objc_selrefs)),
         reinterpret_cast<void **>(const_cast<char *>(&__start_objc_classlist)),
         reinterpret_cast<void **>(const_cast<char *>(&__stop_objc_classlist)));
+  }
+  // The protocols: canonicalize the protorefs slots before any of this image's
+  // code can load one.  Weak, like the arms around it: an older libobjc2 leaves
+  // the slots on the records.
+  if (&objc_load_swift_image_protocols_np != nullptr) {
+    objc_load_swift_image_protocols_np(
+        reinterpret_cast<void **>(const_cast<char *>(&__start_objc_protolist)),
+        reinterpret_cast<void **>(const_cast<char *>(&__stop_objc_protolist)),
+        reinterpret_cast<void **>(const_cast<char *>(&__start_objc_protorefs)),
+        reinterpret_cast<void **>(const_cast<char *>(&__stop_objc_protorefs)));
   }
   // W4.4: register this image's Swift-emitted categories AFTER its classes.
   // Weak: an older libobjc2 lacks the entry point and the categories stay
