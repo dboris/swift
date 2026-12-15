@@ -620,6 +620,15 @@ Decl::getIntroducedOSVersion(PlatformKind Kind) const {
 std::optional<std::pair<const BackDeployedAttr *, AvailabilityRange>>
 Decl::getBackDeployedAttrAndRange(bool forTargetVariant) const {
   auto &ctx = getASTContext();
+
+  // WinCatalyst identity: a Swift runtime declaration is never back-deployed.
+  // `@backDeployed(before:)` names Apple platforms, which are not the codegen
+  // triple the runtime module was built for, and the runtime that runs this
+  // code always has the original (whose back-deployment thunk it does not
+  // export). Call the original, as on that triple.
+  if (AvailabilityInference::isWinCatalystSwiftRuntimeDecl(this))
+    return std::nullopt;
+
   if (auto *attr = getAttrs().getBackDeployed(ctx, forTargetVariant)) {
     auto remappedDomainAndRange =
         attr->getAvailabilityDomain().getRemappedDomainAndRange(

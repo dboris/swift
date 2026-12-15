@@ -18,6 +18,7 @@
 #include "swift/AST/ASTContext.h"
 #include "swift/AST/ASTPrinter.h"
 #include "swift/AST/AvailabilityDomain.h"
+#include "swift/AST/AvailabilityInference.h"
 #include "swift/AST/Decl.h"
 #include "swift/AST/Expr.h"
 #include "swift/AST/GenericEnvironment.h"
@@ -979,7 +980,10 @@ SemanticAvailableAttributes::Filter::operator()(
   if (!semanticAttr)
     return std::nullopt;
 
-  if (!includeInactive && !semanticAttr->isActive(decl->getASTContext()))
+  // WinCatalyst identity: a Swift runtime declaration's platform attributes
+  // are read as on the codegen triple (AvailabilityInference::isActiveForDecl).
+  if (!includeInactive &&
+      !AvailabilityInference::isActiveForDecl(*semanticAttr, decl))
     return std::nullopt;
 
   return *semanticAttr;

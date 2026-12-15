@@ -26,13 +26,17 @@
 // FIXME: [availability] Remove this when possible
 #include "swift/AST/DiagnosticsParse.h"
 #include "swift/AST/DiagnosticsSema.h"
+#include "swift/AST/FileUnit.h"
+#include "swift/AST/Module.h"
 #include "swift/AST/PlatformKindUtils.h"
+#include "swift/AST/SearchPathOptions.h"
 #include "swift/AST/TypeCheckRequests.h"
 #include "swift/AST/TypeWalker.h"
 #include "swift/AST/Types.h"
 #include "swift/Basic/Assertions.h"
 #include "swift/Basic/Platform.h"
 #include "swift/ClangImporter/ClangModule.h"
+#include "llvm/Support/Path.h"
 #include <map>
 
 using namespace swift;
@@ -611,7 +615,8 @@ AvailabilityRange AvailabilityInference::annotatedAvailableRangeForAttr(
     if (!semanticAttr)
       continue;
 
-    if (!semanticAttr->getIntroduced() || !semanticAttr->isActive(ctx) ||
+    if (!semanticAttr->getIntroduced() ||
+        !AvailabilityInference::isActiveForDecl(*semanticAttr, D) ||
         !semanticAttr->isPlatformSpecific()) {
       continue;
     }
@@ -625,6 +630,67 @@ AvailabilityRange AvailabilityInference::annotatedAvailableRangeForAttr(
         AvailabilityRange::alwaysAvailable());
 
   return AvailabilityRange::alwaysAvailable();
+}
+
+/// Does \p path lie under the directory \p prefix? Component-wise, like
+/// swift::pathStartsWith, but case-insensitive on Windows, where the resource
+/// directory and a loaded module's path can differ in drive-letter case.
+static bool pathIsUnderDirectory(StringRef prefix, StringRef path) {
+  auto prefixIt = llvm::sys::path::begin(prefix),
+       prefixEnd = llvm::sys::path::end(prefix);
+  for (auto pathIt = llvm::sys::path::begin(path),
+            pathEnd = llvm::sys::path::end(path);
+       prefixIt != prefixEnd && pathIt != pathEnd; ++prefixIt, ++pathIt) {
+#if defined(_WIN32)
+    if (!prefixIt->equals_insensitive(*pathIt))
+      return false;
+#else
+    if (*prefixIt != *pathIt)
+      return false;
+#endif
+  }
+  return prefixIt == prefixEnd;
+}
+
+bool AvailabilityInference::isWinCatalystSwiftRuntimeDecl(const Decl *D) {
+  auto &ctx = D->getASTContext();
+  if (!ctx.LangOpts.WinCatalystIdentity)
+    return false;
+
+  auto *mod = D->getModuleContext();
+  if (!mod)
+    return false;
+  mod = mod->getTopLevelModule();
+
+  // The module being compiled is the consumer's, whatever its name.
+  if (mod->isMainModule() || mod->isNonSwiftModule())
+    return false;
+  if (mod->isStdlibModule())
+    return true;
+
+  // Otherwise: was it loaded from the toolchain's resource directory? That is
+  // where the runtime's own Swift modules live (lib/swift/<platform>), while
+  // the framework surface -- Foundation, UIKit, AppKit and the rest -- comes
+  // from the SDK and its overlay search paths. A module rebuilt from its
+  // .swiftinterface into a module cache still names the interface it came
+  // from as its source file.
+  StringRef resourceDir = ctx.SearchPathOpts.RuntimeResourcePath;
+  if (resourceDir.empty() || !mod->hasName() || mod->getFiles().empty())
+    return false;
+  auto *file = dyn_cast<LoadedFile>(mod->getFiles().front());
+  if (!file)
+    return false;
+  StringRef modulePath = file->getSourceFilename();
+  return !modulePath.empty() && pathIsUnderDirectory(resourceDir, modulePath);
+}
+
+bool AvailabilityInference::isActiveForDecl(const SemanticAvailableAttr &attr,
+                                            const Decl *D) {
+  auto &ctx = D->getASTContext();
+  auto domain = attr.getDomain();
+  if (domain.isPlatform() && isWinCatalystSwiftRuntimeDecl(D))
+    return isPlatformActiveForCodegenTarget(domain.getPlatformKind(), ctx);
+  return attr.isActive(ctx);
 }
 
 std::optional<SemanticAvailableAttr>

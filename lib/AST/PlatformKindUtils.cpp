@@ -15,6 +15,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "swift/AST/PlatformKindUtils.h"
+#include "swift/AST/ASTContext.h"
+#include "swift/AST/AvailabilityInference.h"
 #include "swift/Basic/Assertions.h"
 #include "swift/Basic/LangOptions.h"
 #include "swift/Basic/Platform.h"
@@ -214,6 +216,15 @@ bool swift::isPlatformActive(PlatformKind Platform, const LangOptions &LangOpts,
 
   return isPlatformActiveForTarget(Platform, LangOpts.Target, LangOpts,
                                    ForRuntimeQuery);
+}
+
+bool AvailabilityInference::isPlatformActiveForCodegenTarget(
+    PlatformKind Platform, const ASTContext &ctx) {
+  // The codegen triple alone: what isPlatformActive answers without the
+  // WinCatalyst identity override above (and with no target variant, which
+  // the identity never sets).
+  return isPlatformActiveForTarget(Platform, ctx.LangOpts.Target, ctx.LangOpts,
+                                   /*ForRuntimeQuery=*/false);
 }
 
 PlatformKind swift::platformForTriple(const llvm::Triple &triple,
