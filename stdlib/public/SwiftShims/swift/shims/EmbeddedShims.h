@@ -176,7 +176,10 @@ _swift_embedded_initialize_box(void *metadata, void *newObjectAddr, void *oldObj
 }
 
 typedef struct {
-  void *inlineBuffer[3];
+  // _Nullable spelled out: inside `assume_nonnull` clang 21 warns "inferring
+  // '_Nonnull' for pointer type within array is deprecated", once per build of
+  // the SwiftShims module. The words of an inline buffer may be null.
+  void *_Nullable inlineBuffer[3];
   const void *metadata;
 } ExistentialValue;
 
